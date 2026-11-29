@@ -416,19 +416,18 @@ def login():
             password = data.get('password')
             suspension_message = 'Your account has been suspended, contact support or walk in to any of our branch to resolve the issue'
             
-            print(f"Login attempt - Username: {username}")  # Debug print
+            print(f"Login attempt - Username: {username}")  
             
-            # SQL Injection vulnerability (intentionally vulnerable)
-            query = f"SELECT * FROM users WHERE username='{username}' AND password='{password}'"
-            print(f"Debug - Login query: {query}")  # Debug print
             
+            query = f"SELECT * FROM users WHERE username= %s AND password= %s "
+            user = execute_query(query,(username, password))
+           
             user = execute_query(query)
-            print(f"Debug - Query result: {user}")  # Debug print
+            print(f"Debug - Query result: {user}") 
             
             if user and len(user) > 0:
                 user = user[0]  # Get first row
-                print(f"Debug - Found user: {user}")  # Debug print
-
+               
                 if len(user) > 9 and user[9]:
                     return jsonify({
                         'status': 'error',
@@ -437,7 +436,6 @@ def login():
                 
                 # Generate JWT token instead of using session
                 token = generate_token(user[0], user[1], user[5])
-                print(f"Debug - Generated token: {token}")  # Debug print
                 
                 response = make_response(jsonify({
                     'status': 'success',
@@ -445,26 +443,16 @@ def login():
                     'token': token,
                     'accountNumber': user[3],
                     'isAdmin':       user[5],
-                    'debug_info': {  # Vulnerability: Information disclosure
-                        'user_id': user[0],
-                        'username': user[1],
-                        'account_number': user[3],
-                        'is_admin': user[5],
-                        'login_time': str(datetime.now())
-                    }
+                    
                 }))
-                # Vulnerability: Cookie without secure flag
+                
                 response.set_cookie('token', token, httponly=True)
                 return response
             
             # Vulnerability: Username enumeration
             return jsonify({
                 'status': 'error',
-                'message': 'Invalid credentials',
-                'debug_info': {  # Vulnerability: Information disclosure
-                    'attempted_username': username,
-                    'time': str(datetime.now())
-                }
+                'message': 'Invalid credentials'
             }), 401
             
         except Exception as e:
@@ -477,18 +465,7 @@ def login():
         
     return render_template('login.html')
 
-@app.route('/debug/users')
-def debug_users():
-    users = execute_query("SELECT id, username, password, account_number, is_admin FROM users")
-    return jsonify({'users': [
-        {
-            'id': u[0],
-            'username': u[1],
-            'password': u[2],
-            'account_number': u[3],
-            'is_admin': u[4]
-        } for u in users
-    ]})
+
 
 @app.route('/dashboard')
 @token_required
