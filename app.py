@@ -799,11 +799,8 @@ def update_bio(current_user):
 @app.route('/.env', methods=['GET'])
 @app.route('/.env.bak', methods=['GET'])
 def exposed_env_file():
-    filename = request.path.lstrip('/')
-    response = make_response(EXPOSED_ENV_FILES[filename], 200)
-    response.mimetype = 'text/plain'
-    response.headers['Content-Disposition'] = f'inline; filename="{filename}"'
-    return response
+    return make_response("Not Found", 404)
+   
 
 
 # INTERNAL-ONLY ENDPOINTS FOR SSRF DEMO (INTENTIONALLY SENSITIVE)
