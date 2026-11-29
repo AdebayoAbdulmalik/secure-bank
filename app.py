@@ -66,9 +66,9 @@ if os.environ.get('APP_ENV') != 'production' :
         'app_name': "Vulnerable Bank API Documentation",
         'validatorUrl': None
     }
-)
-
-app.register_blueprint(swaggerui_blueprint, url_prefix=SWAGGER_URL)
+    )
+ 
+    app.register_blueprint(swaggerui_blueprint, url_prefix=SWAGGER_URL)
 init_auth_routes(app)
 init_merchant_payment_routes(app)
 
