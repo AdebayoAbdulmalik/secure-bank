@@ -419,11 +419,11 @@ def login():
             print(f"Login attempt - Username: {username}")  
             
             
-            query = f"SELECT * FROM users WHERE username=%s AND password=%s "
+            query = "SELECT * FROM users WHERE username=%s AND password=%s "
             user = execute_query(query,(username, password))
            
             user = execute_query(query)
-            print(f"Debug - Query result: {user}") 
+            
             
             if user and len(user) > 0:
                 user = user[0]  # Get first row
