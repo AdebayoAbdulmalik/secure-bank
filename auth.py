@@ -189,3 +189,5 @@ def token_required(f):
             
 #         conn.close()
 #         return jsonify({'error': 'Insufficient funds'}), 400
+def init_auth_routes(app):
+    pass
