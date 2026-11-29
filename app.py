@@ -422,7 +422,6 @@ def login():
             query = "SELECT * FROM users WHERE username=%s AND password=%s "
             user = execute_query(query,(username, password))
            
-            user = execute_query(query)
             
             
             if user and len(user) > 0:
