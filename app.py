@@ -58,7 +58,8 @@ def parse_positive_loan_amount(value):
 
     return amount
 
-swaggerui_blueprint = get_swaggerui_blueprint(
+if os.environ.get('APP_ENV') != 'production' :
+    swaggerui_blueprint = get_swaggerui_blueprint(
     SWAGGER_URL,
     API_URL,
     config={
