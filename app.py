@@ -419,7 +419,7 @@ def login():
             print(f"Login attempt - Username: {username}")  
             
             
-            query = f"SELECT * FROM users WHERE username= %s AND password= %s "
+            query = f"SELECT * FROM users WHERE username=%s AND password=%s "
             user = execute_query(query,(username, password))
            
             user = execute_query(query)
