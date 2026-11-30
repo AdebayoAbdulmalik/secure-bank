@@ -1435,55 +1435,46 @@ def api_v1_reset_password():
         username = data.get('username')
         reset_pin = data.get('reset_pin')
         new_password = data.get('new_password')
-        
-        # Vulnerability: No rate limiting on PIN attempts
-        # Vulnerability: Timing attack possible in PIN verification
+
+        import re
+        if not new_password or len(new_password) < 8:
+            return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+        if not re.search(r'[A-Z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+        if not re.search(r'[a-z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+        if not re.search(r'\d', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+        if not re.search(r'[!@#$%^&*]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a special character'}), 400
+
         user = execute_query(
             "SELECT id FROM users WHERE username = %s AND reset_pin = %s",
             (username, reset_pin)
         )
-        
+
         if user:
-            # Vulnerability: No password complexity requirements
-            # Vulnerability: No password history check
+            from werkzeug.security import generate_password_hash
             execute_query(
                 "UPDATE users SET password = %s, reset_pin = NULL WHERE username = %s",
-                (new_password, username),
+                (generate_password_hash(new_password), username),
                 fetch=False
             )
-            
             return jsonify({
                 'status': 'success',
-                'message': 'Password has been reset successfully',
-                'debug_info': {  # Additional debug info for v1
-                    'timestamp': str(datetime.now()),
-                    'username': username,
-                    'reset_success': True,
-                    'reset_pin_used': reset_pin  # Intentionally exposing used pin
-                }
+                'message': 'Password has been reset successfully'
             })
         else:
-            # Vulnerability: Username enumeration possible
             return jsonify({
                 'status': 'error',
-                'message': 'Invalid reset PIN',
-                'debug_info': {  # Additional debug info for v1
-                    'timestamp': str(datetime.now()),
-                    'username': username,
-                    'reset_success': False,
-                    'attempted_pin': reset_pin  # Exposing attempted pin
-                }
+                'message': 'Invalid or expired reset token'
             }), 400
-                
+
     except Exception as e:
-        # Vulnerability: Detailed error exposure
-        print(f"Reset password error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': 'Password reset failed',
-            'error': str(e)
+            'message': 'Password reset failed'
         }), 500
-
 # V2 API for reset password
 @app.route('/api/v2/reset-password', methods=['POST'])
 def api_v2_reset_password():
@@ -1492,45 +1483,46 @@ def api_v2_reset_password():
         username = data.get('username')
         reset_pin = data.get('reset_pin')
         new_password = data.get('new_password')
-        
-        # Vulnerability: No rate limiting on PIN attempts
-        # Vulnerability: Timing attack possible in PIN verification
+
+        import re
+        if not new_password or len(new_password) < 8:
+            return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+        if not re.search(r'[A-Z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+        if not re.search(r'[a-z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+        if not re.search(r'\d', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+        if not re.search(r'[!@#$%^&*]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a special character'}), 400
+
         user = execute_query(
             "SELECT id FROM users WHERE username = %s AND reset_pin = %s",
             (username, reset_pin)
         )
-        
+
         if user:
-            # Vulnerability: No password complexity requirements
-            # Vulnerability: No password history check
+            from werkzeug.security import generate_password_hash
             execute_query(
                 "UPDATE users SET password = %s, reset_pin = NULL WHERE username = %s",
-                (new_password, username),
+                (generate_password_hash(new_password), username),
                 fetch=False
             )
-            
-            # Fixed: Less excessive data exposure
             return jsonify({
                 'status': 'success',
                 'message': 'Password has been reset successfully'
-                # Debug info removed in v2
             })
         else:
-            # Vulnerability: Username enumeration still possible
             return jsonify({
                 'status': 'error',
-                'message': 'Invalid reset PIN'
-                # Debug info removed in v2
+                'message': 'Invalid or expired reset token'
             }), 400
-                
+
     except Exception as e:
-        # Vulnerability: Still exposing error details but less verbose
-        print(f"Reset password error: {str(e)}")
         return jsonify({
             'status': 'error',
             'message': 'Password reset failed'
-            # Detailed error removed in v2
-        }), 500
+        }), 500 
 
 # V3 API for reset password - expects 4-digit PIN
 @app.route('/api/v3/reset-password', methods=['POST'])
@@ -1540,21 +1532,31 @@ def api_v3_reset_password():
         username = data.get('username')
         reset_pin = data.get('reset_pin')
         new_password = data.get('new_password')
-        
-        # Vulnerability: No rate limiting on PIN attempts
-        # Vulnerability: Timing attack possible in PIN verification
+
+        import re
+        if not new_password or len(new_password) < 8:
+            return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+        if not re.search(r'[A-Z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+        if not re.search(r'[a-z]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+        if not re.search(r'\d', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+        if not re.search(r'[!@#$%^&*]', new_password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a special character'}), 400
+
         user = execute_query(
             "SELECT id FROM users WHERE username = %s AND reset_pin = %s",
             (username, reset_pin)
         )
-        
+
         if user:
+            from werkzeug.security import generate_password_hash
             execute_query(
                 "UPDATE users SET password = %s, reset_pin = NULL WHERE username = %s",
-                (new_password, username),
+                (generate_password_hash(new_password), username),
                 fetch=False
             )
-            
             return jsonify({
                 'status': 'success',
                 'message': 'Password has been reset successfully'
@@ -1562,11 +1564,10 @@ def api_v3_reset_password():
         else:
             return jsonify({
                 'status': 'error',
-                'message': 'Invalid reset PIN'
+                'message': 'Invalid or expired reset token'
             }), 400
-                
+
     except Exception as e:
-        print(f"Reset password error: {str(e)}")
         return jsonify({
             'status': 'error',
             'message': 'Password reset failed'
