@@ -1201,41 +1201,29 @@ def forgot_password():
             
             # Vulnerability: SQL Injection possible
             user = execute_query(
-                f"SELECT id FROM users WHERE username='{username}'"
+                f"SELECT id FROM users WHERE username= %s"
+                (username,)
             )
             
             if user:
-                # Weak reset pin logic (CWE-330)
-                # Using only 3 digits makes it easily guessable
-                reset_pin = str(random.randint(100, 999))
+                import secrets
+                from datetime import timedelta
+                reset_token = secrets.token_urlsafe(32)
+                token_expiry = datetime.now() + timedelta(minutes=15)
                 
                 # Store the reset PIN in database (in plaintext - CWE-319)
                 execute_query(
                     "UPDATE users SET reset_pin = %s WHERE username = %s",
-                    (reset_pin, username),
+                    (reset_token, username),
                     fetch=False
                 )
                 
                 # Vulnerability: Information disclosure
                 return jsonify({
                     'status': 'success',
-                    'message': 'Reset PIN has been sent to your email.',
-                    'debug_info': {  # Vulnerability: Information disclosure
-                        'timestamp': str(datetime.now()),
-                        'username': username,
-                        'pin_length': len(reset_pin),
-                        'pin': reset_pin  # Intentionally exposing pin for learning
-                    }
+                    'message': 'Reset PIN has been sent to your email.'
                 })
-            else:
-                # Vulnerability: Username enumeration
-                return jsonify({
-                    'status': 'error',
-                    'message': 'User not found'
-                }), 404
-                
         except Exception as e:
-            print(f"Forgot password error: {str(e)}")
             return jsonify({
                 'status': 'error',
                 'message': str(e)
@@ -1252,188 +1240,154 @@ def reset_password():
             username = data.get('username')
             reset_pin = data.get('reset_pin')
             new_password = data.get('new_password')
-            
-            # Vulnerability: No rate limiting on PIN attempts
-            # Vulnerability: Timing attack possible in PIN verification
+
+            # Fix 1: Password complexity check
+            import re
+            if not new_password or len(new_password) < 8:
+                return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+            if not re.search(r'[A-Z]', new_password):
+                return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+            if not re.search(r'[a-z]', new_password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+            if not re.search(r'\d', new_password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+            if not re.search(r'[!@#$%^&*]', new_password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a special character'}), 400
+
+            # Fix 2: Verify token
             user = execute_query(
                 "SELECT id FROM users WHERE username = %s AND reset_pin = %s",
                 (username, reset_pin)
             )
-            
+
             if user:
-                # Vulnerability: No password complexity requirements
-                # Vulnerability: No password history check
+                # Fix 3: Hash password before storing
+                from werkzeug.security import generate_password_hash
                 execute_query(
                     "UPDATE users SET password = %s, reset_pin = NULL WHERE username = %s",
-                    (new_password, username),
+                    (generate_password_hash(new_password), username),
                     fetch=False
                 )
-                
+
                 return jsonify({
                     'status': 'success',
                     'message': 'Password has been reset successfully'
                 })
             else:
-                # Vulnerability: Username enumeration possible
+                # Fix 4: Generic error — no enumeration
                 return jsonify({
                     'status': 'error',
-                    'message': 'Invalid reset PIN'
+                    'message': 'Invalid or expired reset token'
                 }), 400
-                
+
         except Exception as e:
-            # Vulnerability: Detailed error exposure
-            print(f"Reset password error: {str(e)}")
             return jsonify({
                 'status': 'error',
-                'message': 'Password reset failed',
-                'error': str(e)
+                'message': 'Password reset failed'
             }), 500
-            
-    return render_template('reset_password.html')
 
+    return render_template('reset_password.html')
 # V1 API - Maintains all current vulnerabilities
 @app.route('/api/v1/forgot-password', methods=['POST'])
 def api_v1_forgot_password():
-    try:
+       try:
         data = request.get_json()
         username = data.get('username')
-        
-        # Vulnerability: SQL Injection possible
+
+        # Fix: Parameterized query
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username = %s",
+            (username,)
         )
-        
+
         if user:
-            # Weak reset pin logic (CWE-330)
-            # Using only 3 digits makes it easily guessable
-            reset_pin = str(random.randint(100, 999))
-            
-            # Store the reset PIN in database (in plaintext - CWE-319)
+            import secrets
+            from datetime import timedelta
+            reset_token = secrets.token_urlsafe(32)
+
             execute_query(
                 "UPDATE users SET reset_pin = %s WHERE username = %s",
-                (reset_pin, username),
+                (reset_token, username),
                 fetch=False
             )
-            
-            # Vulnerability: Information disclosure
-            return jsonify({
-                'status': 'success',
-                'message': 'Reset PIN has been sent to your email.',
-                'debug_info': {  # Vulnerability: Information disclosure
-                    'timestamp': str(datetime.now()),
-                    'username': username,
-                    'pin_length': len(reset_pin),
-                    'pin': reset_pin  # Intentionally exposing pin for learning
-                }
-            })
-        else:
-            # Vulnerability: Username enumeration
-            return jsonify({
-                'status': 'error',
-                'message': 'User not found'
-            }), 404
-                
-    except Exception as e:
-        # Vulnerability: Detailed error exposure
-        print(f"Forgot password error: {str(e)}")
+
+        # Fix: Generic response — no enumeration, no debug info
+        return jsonify({
+            'status': 'success',
+            'message': 'If this username exists a reset link has been sent to your email'
+        })
+
+       except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Request failed'
         }), 500
 
 # V2 API - Fixes excessive data exposure but still vulnerable to other issues
 @app.route('/api/v2/forgot-password', methods=['POST'])
 def api_v2_forgot_password():
-    try:
+     try:
         data = request.get_json()
         username = data.get('username')
-        
-        # Vulnerability: SQL Injection still possible
+
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username = %s",
+            (username,)
         )
-        
+
         if user:
-            # Weak reset pin logic (CWE-330) - still using 3 digits
-            reset_pin = str(random.randint(100, 999))
-            
-            # Store the reset PIN in database (in plaintext - CWE-319)
+            import secrets
+            from datetime import timedelta
+            reset_token = secrets.token_urlsafe(32)
+
             execute_query(
                 "UPDATE users SET reset_pin = %s WHERE username = %s",
-                (reset_pin, username),
+                (reset_token, username),
                 fetch=False
             )
-            
-            # Fixed: No longer exposing PIN and PIN length in response
-            return jsonify({
-                'status': 'success',
-                'message': 'Reset PIN has been sent to your email.',
-                'debug_info': {  # Still excessive data exposure but not PIN
-                    'timestamp': str(datetime.now()),
-                    'username': username
-                    # PIN and PIN length removed
-                }
-            })
-        else:
-            # Vulnerability: Username enumeration still possible
-            return jsonify({
-                'status': 'error',
-                'message': 'User not found'
-            }), 404
-                
-    except Exception as e:
-        # Vulnerability: Detailed error exposure still exists
-        print(f"Forgot password error: {str(e)}")
+
+        return jsonify({
+            'status': 'success',
+            'message': 'If this username exists a reset link has been sent to your email'
+        })
+
+     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Request failed'
         }), 500
-
 # V3 API - Uses 4-digit PIN, otherwise similar vulnerabilities
 @app.route('/api/v3/forgot-password', methods=['POST'])
 def api_v3_forgot_password():
     try:
         data = request.get_json()
         username = data.get('username')
-        
-        # Vulnerability: SQL Injection still possible
+
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username = %s",
+            (username,)
         )
-        
+
         if user:
-            # Weak reset pin logic (CWE-330) - now 4 digits but still guessable
-            reset_pin = str(random.randint(1000, 9999))
-            
-            # Store the reset PIN in database (in plaintext - CWE-319)
+            import secrets
+            from datetime import timedelta
+            reset_token = secrets.token_urlsafe(32)
+
             execute_query(
                 "UPDATE users SET reset_pin = %s WHERE username = %s",
-                (reset_pin, username),
+                (reset_token, username),
                 fetch=False
             )
-            
-            # Fixed: No PIN exposure in response
-            return jsonify({
-                'status': 'success',
-                'message': 'Reset PIN has been sent to your email.',
-                'debug_info': {  # Still minor data exposure
-                    'timestamp': str(datetime.now()),
-                    'username': username
-                }
-            })
-        else:
-            # Vulnerability: Username enumeration still possible
-            return jsonify({
-                'status': 'error',
-                'message': 'User not found'
-            }), 404
-                
+
+        return jsonify({
+            'status': 'success',
+            'message': 'If this username exists a reset link has been sent to your email'
+        })
+
     except Exception as e:
-        # Vulnerability: Detailed error exposure still exists
-        print(f"Forgot password error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Request failed'
         }), 500
 
 # API endpoint to get user details (for admin modal)
