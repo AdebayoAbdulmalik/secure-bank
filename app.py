@@ -1580,9 +1580,9 @@ def api_transactions(current_user):
         return jsonify({'error': 'Unauthorized'}), 403
 
     # Vulnerability: SQL Injection
-    query = f"""
+    query = """
         SELECT * FROM transactions 
-        WHERE from_account= %s OR to_account= %s
+        WHERE from_account=%s OR to_account=%s
         ORDER BY timestamp DESC
     """
     
