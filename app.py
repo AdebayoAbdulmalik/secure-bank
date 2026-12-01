@@ -500,33 +500,27 @@ def dashboard(current_user):
 
 # Check balance endpoint
 @app.route('/check_balance/<account_number>')
-def check_balance(account_number):
-    # Broken Object Level Authorization (BOLA) vulnerability
-    # No authentication check, anyone can check any account balance
-    try:
-        # Vulnerability: SQL Injection possible
-        user = execute_query(
-            f"SELECT username, balance FROM users WHERE account_number='{account_number}'"
-        )
+@token_required
+def check_balance(account_number, current_user):
+        if str(current_user.get ('account_number')) != str (account_number): 
+            return jsonify ({
+                'status': 'error',
+                'message': 'unauthorized'
+            }), 403
         
+        user = execute_query(
+            "SELECT username, balance FROM users WHERE account_number = %s",
+            (account_number,)
+        )
         if user:
-            # Vulnerability: Information disclosure
             return jsonify({
                 'status': 'success',
-                'username': user[0][0],
-                'balance': float(user[0][1]),
-                'account_number': account_number
+                'balance': float(user[0][1])
             })
         return jsonify({
             'status': 'error',
             'message': 'Account not found'
         }), 404
-    except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
-
 # Transfer endpoint
 @app.route('/transfer', methods=['POST'])
 @token_required
@@ -1581,16 +1575,19 @@ def api_transactions(current_user):
     
     if not account_number:
         return jsonify({'error': 'Account number required'}), 400
-        
+
+    if str(account_number) != str(current_user['account_number']):  
+        return jsonify({'error': 'Unauthorized'}), 403
+
     # Vulnerability: SQL Injection
     query = f"""
         SELECT * FROM transactions 
-        WHERE from_account='{account_number}' OR to_account='{account_number}'
+        WHERE from_account= %s OR to_account= %s
         ORDER BY timestamp DESC
     """
     
     try:
-        transactions = execute_query(query)
+        transactions = execute_query(query, (account_number, account_number))
         
         # Convert Decimal objects to float for JSON serialization
         transaction_list = []
@@ -1611,7 +1608,7 @@ def api_transactions(current_user):
         })
         
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Internal server error'}), 500
 
 @app.route('/api/virtual-cards/create', methods=['POST'])
 @token_required
