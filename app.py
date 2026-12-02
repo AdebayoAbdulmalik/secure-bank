@@ -590,10 +590,27 @@ def transfer(current_user):
 
 # Get transaction history endpoint
 @app.route('/transactions/<account_number>')
+@token_required
 def get_transaction_history(account_number):
-    # Vulnerability: No authentication required (BOLA)
-    # Vulnerability: SQL Injection possible
     try:
+        user = execute_query(
+            'SELECT account_number FROM users WHERE id = %s',
+            (current_user['user_id'],)
+        )
+        if not user:
+            return jsonify(
+                {
+                    'status': "error",
+                    'message': "unathorized"
+                }
+            ), 401
+        if str(user[0][0]) != str(account_number):
+            return jsonify(
+                {
+                    'status': "error",
+                    'message': "unauthorized"
+                }
+            ), 403
         query = f"""
             SELECT 
                 id,
@@ -604,15 +621,14 @@ def get_transaction_history(account_number):
                 transaction_type,
                 description
             FROM transactions 
-            WHERE from_account='{account_number}' OR to_account='{account_number}'
+            WHERE from_account=%s OR to_account=%s
             ORDER BY timestamp DESC
         """
         
-        transactions = execute_query(query)
+        transactions = execute_query(query,(account_number, account_number,))
         
         # Vulnerability: Information disclosure
         transaction_list = [{
-            'id': t[0],
             'from_account': t[1],
             'to_account': t[2],
             'amount': float(t[3]),
@@ -626,15 +642,13 @@ def get_transaction_history(account_number):
             'status': 'success',
             'account_number': account_number,
             'transactions': transaction_list,
-            'server_time': str(datetime.now())  # Vulnerability: Server information disclosure
+            
         })
         
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e),
-            'query': query,  # Vulnerability: Query exposure
-            'account_number': account_number
+            'message': 'Request failed'
         }), 500
 
 @app.route('/upload_profile_picture', methods=['POST'])
