@@ -42,6 +42,12 @@ init_connection_pool()
 
 SWAGGER_URL = '/api/docs'
 API_URL = '/static/openapi.json'
+@app.route('/static/openapi.json')
+def openapi_spec():
+    if os.environ.get('APP_ENV') == 'production':
+        return make_response("Not Found", 404)
+    return app.send_static_file('openapi.json')
+
 
 
 def parse_positive_loan_amount(value):
@@ -73,7 +79,7 @@ init_auth_routes(app)
 init_merchant_payment_routes(app)
 
 # Hardcoded secret key (CWE-798)
-app.secret_key = "secret123"
+app.secret_key = os.environ.get('SECRET_KEY',os.urandom(24))
 
 # Rate limiting configuration
 RATE_LIMIT_WINDOW = 3 * 60 * 60  # 3 hours in seconds
