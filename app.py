@@ -1570,16 +1570,25 @@ def api_v3_reset_password():
 @app.route('/api/transactions', methods=['GET'])
 @token_required
 def api_transactions(current_user):
-    # Vulnerability: No validation of account_number parameter
+    
     account_number = request.args.get('account_number')
     
     if not account_number:
         return jsonify({'error': 'Account number required'}), 400
 
+    user = execute_query(
+        "SELECT account_number FROM users WHERE id = %s",
+        (current_user['user_id'],)
+    )
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    user_account_number = user[0][0]
+
     if str(account_number) != str(current_user['account_number']):  
         return jsonify({'error': 'Unauthorized'}), 403
 
-    # Vulnerability: SQL Injection
+
     query = """
         SELECT * FROM transactions 
         WHERE from_account=%s OR to_account=%s
