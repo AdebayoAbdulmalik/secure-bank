@@ -364,12 +364,15 @@ def register():
             if not result or not result[0]:
                 raise Exception("Failed to create user")
                 
-            user = result[0]       
+            return jsonify({
+                'status': 'success',
+                'message': 'Registration successful'
+            }), 201
+
         except Exception as e:
             return jsonify({
                 'status': 'error',
-                'message': 'Registration failed',
-                
+                'message': 'Registration failed'
             }), 500
         
     return render_template('register.html')
