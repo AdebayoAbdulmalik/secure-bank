@@ -386,7 +386,6 @@ def login():
             password = data.get('password')
             suspension_message = 'Your account has been suspended, contact support or walk in to any of our branch to resolve the issue'
             
-            print(f"Login attempt - Username: {username}")  
             
             
             query = "SELECT * FROM users WHERE username=%s AND password=%s "
@@ -415,7 +414,7 @@ def login():
                     
                 }))
                 
-                response.set_cookie('token', token, httponly=True)
+                response.set_cookie('token', token, httponly=True, secure=True, samesite='Strict')
                 return response
             
             # Vulnerability: Username enumeration
@@ -425,11 +424,9 @@ def login():
             }), 401
             
         except Exception as e:
-            print(f"Login error: {str(e)}")
             return jsonify({
                 'status': 'error',
                 'message': 'Login failed',
-                'error': str(e)
             }), 500
         
     return render_template('login.html')
