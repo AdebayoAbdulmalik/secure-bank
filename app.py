@@ -558,7 +558,7 @@ def transfer(current_user):
 # Get transaction history endpoint
 @app.route('/transactions/<account_number>')
 @token_required
-def get_transaction_history(account_number):
+def get_transaction_history(current_user, account_number):
     try:
         user = execute_query(
             'SELECT account_number FROM users WHERE id = %s',
