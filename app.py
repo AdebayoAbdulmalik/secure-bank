@@ -619,6 +619,14 @@ def get_transaction_history(current_user, account_number):
             'message': 'Request failed'
         }), 500
 
+
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}  # Advantage: only real image formats can ever be saved
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5MB — Advantage: blocks huge files that could crash the server or fill up storage
+
+def allowed_file(filename):
+    
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
 @app.route('/upload_profile_picture', methods=['POST'])
 @token_required
 def upload_profile_picture(current_user):
@@ -629,12 +637,17 @@ def upload_profile_picture(current_user):
     
     if file.filename == '':
         return jsonify({'error': 'No file selected'}), 400
-        
+
+    if not allowed_file(file.filename):
+        return jsonify({'error': 'Invalid file type. Allowed types: png, jpg, jpeg, gif'}), 400
+
+    file.seek(0, os.SEEK_END)
+    file_size = file.tell()
+    file.seek(0) 
+    if file_size > MAX_FILE_SIZE:
+        return jsonify({'error': 'File size exceeds 5MB limit'}), 400
     try:
-        # Vulnerability: No file type validation
-        # Vulnerability: Using user-controlled filename
-        # Vulnerability: No file size check
-        # Vulnerability: No content-type validation
+       
         filename = secure_filename(file.filename)
         
         # Add random prefix to prevent filename collisions
@@ -654,17 +667,13 @@ def upload_profile_picture(current_user):
         
         return jsonify({
             'status': 'success',
-            'message': 'Profile picture uploaded successfully',
-            'file_path': os.path.join('static/uploads', filename)  # Vulnerability: Path disclosure
+            'message': 'Profile picture uploaded successfully'
         })
         
     except Exception as e:
-        # Vulnerability: Detailed error exposure
-        print(f"Profile picture upload error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': str(e),
-            'file_path': file_path  # Vulnerability: Information disclosure
+            'message': 'Failed to upload profile picture'
         }), 500
 
 # Upload profile picture by URL (Intentionally Vulnerable to SSRF)
@@ -678,18 +687,32 @@ def upload_profile_picture_url(current_user):
         if not image_url:
             return jsonify({'status': 'error', 'message': 'image_url is required'}), 400
 
-        # Vulnerabilities:
-        # - No URL scheme/host allowlist (SSRF)
-        # - SSL verification disabled
-        # - Follows redirects
-        # - No content-type or size validation
-        resp = requests.get(image_url, timeout=10, allow_redirects=True, verify=False)
+        import socket
+        import ipaddress
+
+        parsed = urlparse(image_url)
+        if parsed.scheme not in ['http', 'https']:
+            return jsonify({'status': 'error', 'message': 'Invalid URL scheme. Only http and https are allowed.'}), 400
+
+        try: 
+            host_ip = socket.gethostbyname(parsed.hostname)
+            ip_obj = ipaddress.ip_address(host_ip)
+            if ip_obj.is_private or ip_obj.is_loopback:
+                return jsonify({'status': 'error', 'message': 'Access to private or loopback IPs is forbidden.'}), 403
+
+        except Exception :
+            return jsonify({'status': 'error', 'message': 'Failed to resolve hostname.'}), 400
+        
+
+        resp = requests.get(image_url, timeout=10, allow_redirects=True, verify=True)
         if resp.status_code >= 400:
             return jsonify({'status': 'error', 'message': f'Failed to fetch URL: HTTP {resp.status_code}'}), 400
 
-        # Derive filename from URL path (user-controlled)
-        parsed = urlparse(image_url)
         basename = os.path.basename(parsed.path) or 'downloaded'
+        if not allowed_file(basename):
+            return jsonify({'status': 'error', 'message': 'Invalid file type from URL. Allowed types: png, jpg, jpeg, gif'}), 400
+
+        
         filename = secure_filename(basename)
         filename = f"{random.randint(1, 1000000)}_{filename}"
         file_path = os.path.join(UPLOAD_FOLDER, filename)
@@ -707,19 +730,13 @@ def upload_profile_picture_url(current_user):
 
         return jsonify({
             'status': 'success',
-            'message': 'Profile picture imported from URL',
-            'file_path': os.path.join('static/uploads', filename),
-            'debug_info': {  # Information disclosure for learning
-                'fetched_url': image_url,
-                'http_status': resp.status_code,
-                'content_length': len(resp.content)
-            }
+            'message': 'Profile picture imported from URL'
+            
         })
     except Exception as e:
-        print(f"URL image import error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'import failed'
         }), 500
 
 # Update user bio (Stored XSS vulnerability - no input sanitization)
