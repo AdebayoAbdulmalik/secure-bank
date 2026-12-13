@@ -456,6 +456,8 @@ def dashboard(current_user):
         'is_admin': user[5],
         'profile_picture': user[6] if len(user) > 6 and user[6] else 'user.png'  # Default image
     }
+
+    user_bio = user[8] if len(user) > 8 and user[8] else None
     
     return render_template('dashboard.html',
                          user=user_data,
@@ -748,6 +750,7 @@ def update_bio(current_user):
         bio = data.get('bio', '')
 
         # Store bio without ANY sanitization - Stored XSS vulnerability
+        safe_bio = html.escape(bio)[:30]
         execute_query(
             "UPDATE users SET bio = %s WHERE id = %s",
             (bio, current_user['user_id']),
@@ -757,12 +760,12 @@ def update_bio(current_user):
         return jsonify({
             'status': 'success',
             'message': 'Bio updated successfully',
-            'bio': bio  # Echo back the unsanitized input
+            'bio': safe_bio  
         })
     except Exception as e:
         return jsonify({
-            'status': 'error',
-            'message': str(e)
+            'status': 'error'
+            'message': 'Failed to update bio'
         }), 500
 
 # Sensitive environment files exposed from the web root
