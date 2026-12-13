@@ -494,66 +494,67 @@ def check_balance(account_number, current_user):
 def transfer(current_user):
     try:
         data = request.get_json()
-        # Vulnerability: No input validation on amount
-        # Vulnerability: Negative amounts allowed
         amount = float(data.get('amount'))
-        to_account = data.get('to_account')
-        
-        # Get sender's account number
-        # Race condition vulnerability in checking balance
-        sender_data = execute_query(
-            "SELECT account_number, balance FROM users WHERE id = %s",
-            (current_user['user_id'],)
-        )[0]
-        
-        from_account = sender_data[0]
-        balance = float(sender_data[1])
-        
-        if balance >= abs(amount):  # Check against absolute value of amount
-            try:
-                # Vulnerability: Negative transfers possible
-                # Vulnerability: No transaction atomicity
-                queries = [
-                    (
-                        "UPDATE users SET balance = balance - %s WHERE id = %s",
-                        (amount, current_user['user_id'])
-                    ),
-                    (
-                        "UPDATE users SET balance = balance + %s WHERE account_number = %s",
-                        (amount, to_account)
-                    ),
-                    (
-                        """INSERT INTO transactions 
-                           (from_account, to_account, amount, transaction_type, description)
-                           VALUES (%s, %s, %s, %s, %s)""",
-                        (from_account, to_account, amount, 'transfer', 
-                         data.get('description', 'Transfer'))
-                    )
-                ]
-                execute_transaction(queries)
-                
-                return jsonify({
-                    'status': 'success',
-                    'message': 'Transfer Completed',
-                    'new_balance': balance - amount
-                })
-                
-            except Exception as e:
-                return jsonify({
-                    'status': 'error',
-                    'message': str(e)
-                }), 500
-        else:
+    except (TypeError, ValueError):
+        return jsonify({"status": "error", "message": "Invalid amount"}), 400
+
+    if amount <= 0:
+        return jsonify({"status": "error", "message": "Amount must be greater than zero"}), 400
+
+    to_account = data.get('to_account')
+    if not to_account:
+        return jsonify({"status": "error", "message": "Recipient account number is required"}), 400
+
+    sender_data = execute_query(
+        "SELECT account_number, balance FROM users WHERE id = %s",
+        (current_user['user_id'],)
+    )[0]
+
+    from_account = sender_data[0]
+    balance = float(sender_data[1])
+
+    if from_account == to_account:
+        return jsonify({"status": "error", "message": "Cannot transfer to the same account"}), 400
+
+    recipient_data = execute_query(
+        "SELECT id FROM users WHERE account_number = %s",
+        (to_account,)
+    )
+    if not recipient_data:
+        return jsonify({"status": "error", "message": "Recipient account not found"}), 404
+
+    if balance >= amount:
+        try:
+            raw_description = data.get('description', 'Transfer')
+            safe_description = html.escape(raw_description)[:15]
+
+            queries = [
+                (
+                    "UPDATE users SET balance = balance - %s WHERE id = %s",
+                    (amount, current_user['user_id'])
+                ),
+                (
+                    "UPDATE users SET balance = balance + %s WHERE account_number = %s",
+                    (amount, to_account)
+                ),
+                (
+                    """INSERT INTO transactions
+                       (from_account, to_account, amount, transaction_type, description)
+                       VALUES (%s, %s, %s, %s, %s)""",
+                    (from_account, to_account, amount, 'transfer', safe_description)
+                )
+            ]
+            execute_transaction(queries)
+
             return jsonify({
-                'status': 'error',
-                'message': 'Insufficient funds'
-            }), 400
-            
-    except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
+                'status': 'success',
+                'message': 'Transfer Completed',
+                'new_balance': balance - amount
+            })
+        except Exception as e:
+            return jsonify({'status': 'error', 'message': 'Transfer failed'}), 500
+    else:
+        return jsonify({'status': 'error', 'message': 'Insufficient funds'}), 400
 
 # Get transaction history endpoint
 @app.route('/transactions/<account_number>')
