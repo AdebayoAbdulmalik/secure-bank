@@ -460,6 +460,7 @@ def dashboard(current_user):
     user_bio = user[8] if len(user) > 8 and user[8] else None
     
     return render_template('dashboard.html',
+                           
                          user=user_data,
                          username=user[1],
                          balance=float(user[4]),
@@ -753,7 +754,7 @@ def update_bio(current_user):
         safe_bio = html.escape(bio)[:30]
         execute_query(
             "UPDATE users SET bio = %s WHERE id = %s",
-            (bio, current_user['user_id']),
+            (safe_bio, current_user['user_id']),
             fetch=False
         )
 
@@ -764,7 +765,7 @@ def update_bio(current_user):
         })
     except Exception as e:
         return jsonify({
-            'status': 'error'
+            'status': 'error',
             'message': 'Failed to update bio'
         }), 500
 
