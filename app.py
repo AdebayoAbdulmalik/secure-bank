@@ -466,7 +466,9 @@ def dashboard(current_user):
                          balance=float(user[4]),
                          account_number=user[3],
                          loans=loans,
-                         is_admin=current_user.get('is_admin', False))
+                         is_admin=current_user.get('is_admin', False),
+                         user_bio = user_bio
+                         )
 
 # Check balance endpoint
 @app.route('/check_balance/<account_number>')
