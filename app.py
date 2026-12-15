@@ -871,26 +871,37 @@ def approve_loan(current_user, loan_id):
         return jsonify({'error': 'Access Denied'}), 403
     
     try:
-        # Vulnerability: Race condition in loan approval
-        # Vulnerability: No validation if loan is already approved
+        
         loan = execute_query(
             "SELECT * FROM loans WHERE id = %s",
             (loan_id,)
-        )[0]
+        )
+        if not loan : 
+            return jsonify({
+                'status': 'error',
+                'message': 'Loan not found',
+                'loan_id': loan_id
+            }), 404
+        loan = loan [0]  # Get the first row
         
-        if loan:
-            try:
+        if loan[3] == 'approved':
+            return jsonify ({
+                'status':"error",
+                'message': 'Loan already approved',
+            }),400
+        
+        try:
                 loan_amount = parse_positive_loan_amount(loan[2])
-            except ValueError:
+        except ValueError:
                 return jsonify({
                     'status': 'error',
                     'message': 'Loan amount must be greater than zero'
                 }), 400
 
-            # Vulnerability: No transaction atomicity
-            queries = [
+            
+        queries = [
                 (
-                    "UPDATE loans SET status='approved' WHERE id = %s",
+                    "UPDATE loans SET status='approved' WHERE id = %s AND status='pending'",
                     (loan_id,)
                 ),
                 (
@@ -898,40 +909,17 @@ def approve_loan(current_user, loan_id):
                     (loan_amount, loan[1])
                 )
             ]
-            execute_transaction(queries)
+        execute_transaction(queries)
             
-            return jsonify({
+        return jsonify({
                 'status': 'success',
-                'message': 'Loan approved successfully',
-                'debug_info': {  # Vulnerability: Information disclosure
-                    'loan_id': loan_id,
-                    'loan_amount': float(loan_amount),
-                    'user_id': loan[1],
-                    'approved_by': current_user['username'],
-                    'approved_at': str(datetime.now()),
-                    'loan_details': {  # Excessive data exposure
-                        'id': loan[0],
-                        'user_id': loan[1],
-                        'amount': float(loan_amount),
-                        'status': loan[3]
-                    }
-                }
+                'message': 'Loan approved successfully'
+                
             })
-        
-        return jsonify({
-            'status': 'error',
-            'message': 'Loan not found',
-            'loan_id': loan_id
-        }), 404
-        
     except Exception as e:
-        # Vulnerability: Detailed error exposure
-        print(f"Loan approval error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': 'Failed to approve loan',
-            'error': str(e),
-            'loan_id': loan_id
+            'message': 'Failed to approve loan'
         }), 500
 
 # Delete account endpoint
