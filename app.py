@@ -930,9 +930,20 @@ def delete_account(current_user, user_id):
         return jsonify({'error': 'Access Denied'}), 403
     
     try:
-        # Vulnerability: No user confirmation required
-        # Vulnerability: No audit logging
-        # Vulnerability: No backup creation
+        if user_id == current_user.get('user_id'):
+            return jsonify({
+                'status': 'error',
+                'message': 'You cannot delete your own account'
+            }), 400
+        user = execute_query(
+            "SELECT id, username FROM users WHERE id = %s",
+            (user_id,)
+        )
+        if not user:
+            return jsonify({
+                'status': 'error',
+                'message': 'User not found'
+            }), 404
         execute_query(
             "DELETE FROM users WHERE id = %s",
             (user_id,),
@@ -941,19 +952,14 @@ def delete_account(current_user, user_id):
         
         return jsonify({
             'status': 'success',
-            'message': 'Account deleted successfully',
-            'debug_info': {
-                'deleted_user_id': user_id,
-                'deleted_by': current_user['username'],
-                'timestamp': str(datetime.now())
-            }
+            'message': 'Account deleted successfully'
         })
         
     except Exception as e:
-        print(f"Delete account error: {str(e)}")
+       
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to delete account'
         }), 500
 
 @app.route('/admin/toggle_suspension/<int:user_id>', methods=['POST'])
@@ -1001,10 +1007,9 @@ def toggle_account_suspension(current_user, user_id):
         })
 
     except Exception as e:
-        print(f"Toggle suspension error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to toggle account suspension'
         }), 500
 
 # Create admin endpoint
