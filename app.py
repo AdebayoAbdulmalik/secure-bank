@@ -753,7 +753,7 @@ def update_bio(current_user):
         bio = data.get('bio', '')
 
         # Store bio without ANY sanitization - Stored XSS vulnerability
-        safe_bio = html.escape(bio)[:30]
+        safe_bio = (bio)[:30]
         execute_query(
             "UPDATE users SET bio = %s WHERE id = %s",
             (safe_bio, current_user['user_id']),
@@ -783,6 +783,13 @@ def exposed_env_file():
 @app.route('/request_loan', methods=['POST'])
 @token_required
 def request_loan(current_user):
+    user_key = f"loan_request_user_{current_user['user_id']}"
+    allowed, count, limit, = check_rate_limit(user_key, 3)
+    if not allowed:
+        return jsonify({
+            'status': 'error',
+            'message': f'Loan request rate limit exceeded. You have made {count} requests in the last 3 hours. Limit is {limit} requests per 3 hours.',
+        }),429
     try:
         data = request.get_json() or {}
         try:
@@ -805,10 +812,9 @@ def request_loan(current_user):
         })
         
     except Exception as e:
-        print(f"Loan request error: {str(e)}")
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to request loan'
         }), 500
 
 # Hidden admin endpoint (security through obscurity)
