@@ -1018,6 +1018,14 @@ def toggle_account_suspension(current_user, user_id):
 def create_admin(current_user):
     if not current_user.get('is_admin'):
         return jsonify({'error': 'Access Denied'}), 403
+
+    user_key = f"create_admin_user_{current_user['user_id']}"
+    allowed, count, limit = check_rate_limit(user_key, 3)
+    if not allowed:
+        return jsonify({
+            'status': 'error',
+            'message': f'Admin creation rate limit exceeded. You have made {count} requests in the last 3 hours. Limit is {limit} requests per 3 hours.',
+        }), 429
     
     try:
         data = request.get_json()
@@ -1032,13 +1040,33 @@ def create_admin(current_user):
                 'message': validation_error
             }), 400
         
-        # Vulnerability: SQL injection possible
-        # Vulnerability: No password complexity requirements
-        # Vulnerability: No account number uniqueness check
+        import re
+        if not password or len(password) < 8:
+            return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+        if not re.search(r'[A-Z]', password):
+            return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+        if not re.search(r'[a-z]', password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+        if not re.search(r'\d', password):
+            return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+
+        existing_user = execute_query(
+            "SELECT username FROM users WHERE username = %s",
+            (username,)
+        )
+        if existing_user and existing_user[0]:
+            return jsonify({
+                'status': 'error',
+                'message': 'Username already exists'
+            }), 400
+
+        from werkzeug.security import generate_password_hash
         execute_query(
-            f"INSERT INTO users (username, password, account_number, is_admin) VALUES ('{username}', '{password}', '{account_number}', true)",
+            "INSERT INTO users (username, password, account_number, is_admin) VALUES (%s, %s, %s, true)",
+            (username, generate_password_hash(password), account_number),
             fetch=False
         )
+
         
         return jsonify({
             'status': 'success',
@@ -1046,10 +1074,10 @@ def create_admin(current_user):
         })
         
     except Exception as e:
-        print(f"Create admin error: {str(e)}")
+       
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to create admin'
         }), 500
 
 
