@@ -1284,10 +1284,15 @@ def api_v3_forgot_password():
 @app.route('/api/v3/user/<int:user_id>', methods=['GET'])
 @token_required
 def api_v3_get_user(current_user, user_id):
-    """Get user details by ID - Vulnerable to IDOR"""
+    
+   
     try:
-        # Vulnerability: No authorization check - any user can fetch any user's details
-        # This is an IDOR (Insecure Direct Object Reference) vulnerability
+        if user_id != current_user.get('user_id') and not current_user.get('is_admin'):
+                return jsonify({
+                    'status': 'error',
+                    'message': 'Unauthorized access'
+                }), 403
+        
         user = execute_query(
             "SELECT * FROM users WHERE id = %s",
             (user_id,)
