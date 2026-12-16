@@ -1525,61 +1525,75 @@ def api_transactions(current_user):
 def create_virtual_card(current_user):
     try:
         data = request.get_json()
-        
-        # Vulnerability: No validation on card limit
-        card_limit = float(data.get('card_limit', 1000.0))
-        
-        # Generate card details
+
+        allowed_card_types = {'standard', 'premium', 'business'}
+        card_type = data.get('card_type', 'standard')
+        if card_type not in allowed_card_types:
+            return jsonify({'status': 'error', 'message': 'Invalid card type'}), 400
+
+        card_currency = normalize_card_currency(data.get('currency'))
+
+        # Fix: Get the user's actual balance from the database
+        user_data = execute_query(
+            "SELECT balance FROM users WHERE id = %s",
+            (current_user['user_id'],)
+        )
+        if not user_data:
+            return jsonify({'status': 'error', 'message': 'User not found'}), 404
+
+        user_balance_usd = float(user_data[0][0])
+
+        # Fix: Convert the user's USD balance into the card's chosen currency
+        exchange_rate = CARD_CURRENCY_RATES[card_currency]['rate']
+        max_allowed_limit = round(user_balance_usd * exchange_rate, CARD_CURRENCY_RATES[card_currency]['precision'])
+
+        try:
+            requested_limit = float(data.get('card_limit', max_allowed_limit))
+        except (TypeError, ValueError):
+            return jsonify({'status': 'error', 'message': 'Invalid card limit'}), 400
+
+        # Fix: Card limit can never exceed what the user actually owns, converted to card currency
+        if requested_limit <= 0 or requested_limit > max_allowed_limit:
+            return jsonify({
+                'status': 'error',
+                'message': f'Card limit cannot exceed your available balance ({max_allowed_limit} {card_currency})'
+            }), 400
+
         card_number = generate_card_number()
         cvv = generate_cvv()
-        # Vulnerability: Fixed expiry date calculation
         expiry_date = (datetime.now() + timedelta(days=365)).strftime('%m/%y')
-        
-        # Vulnerability: SQL injection possible in card_type
-        card_type = data.get('card_type', 'standard')
-        card_currency = normalize_card_currency(data.get('currency'))
-        
-        # Create virtual card
-        query = f"""
-            INSERT INTO virtual_cards 
+
+        query = """
+            INSERT INTO virtual_cards
             (user_id, card_number, cvv, expiry_date, card_limit, card_type, currency)
-            VALUES 
-            ({current_user['user_id']}, '{card_number}', '{cvv}', '{expiry_date}', {card_limit}, '{card_type}', '{card_currency}')
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """
-        
-        result = execute_query(query)
-        
+        result = execute_query(query, (
+            current_user['user_id'], card_number, cvv, expiry_date,
+            requested_limit, card_type, card_currency
+        ))
+
         if result:
-            # Vulnerability: Sensitive data exposure
             return jsonify({
                 'status': 'success',
                 'message': 'Virtual card created successfully',
                 'card_details': {
-                    'id': result[0][0],
-                    'card_number': card_number,
+                    'card_number_masked': f"**** **** **** {card_number[-4:]}",
                     'cvv': cvv,
                     'expiry_date': expiry_date,
-                    'limit': card_limit,
+                    'limit': requested_limit,
                     'balance': 0,
                     'type': card_type,
                     'currency': card_currency,
                     'currency_symbol': CARD_CURRENCY_RATES[card_currency]['symbol']
                 }
             })
-            
-        return jsonify({
-            'status': 'error',
-            'message': 'Failed to create virtual card'
-        }), 500
-        
-    except Exception as e:
-        # Vulnerability: Detailed error exposure
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
 
+        return jsonify({'status': 'error', 'message': 'Failed to create virtual card'}), 500
+
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': 'Failed to create virtual card'}), 500
 @app.route('/api/virtual-cards', methods=['GET'])
 @token_required
 def get_virtual_cards(current_user):
