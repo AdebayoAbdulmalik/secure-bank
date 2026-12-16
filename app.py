@@ -1520,6 +1520,56 @@ def api_transactions(current_user):
     except Exception as e:
         return jsonify({'error': 'Internal server error'}), 500
 
+
+@app.route('/api/virtual-cards/<int:card_id>/reveal-cvv', methods=['POST'])
+@token_required
+def reveal_card_cvv(current_user, card_id):
+    try:
+        data = request.get_json() or {}
+        password = data.get('password')
+
+        if not password:
+            return jsonify({'status': 'error', 'message': 'Password is required'}), 400
+
+        user = execute_query(
+            "SELECT password FROM users WHERE id = %s",
+            (current_user['user_id'],)
+        )
+        if not user:
+            return jsonify({'status': 'error', 'message': 'Invalid password'}), 401
+
+        stored_password = user[0][0]
+        from werkzeug.security import check_password_hash
+        password_valid = False
+        try:
+            password_valid = check_password_hash(stored_password, password)
+        except Exception:
+            password_valid = (stored_password == password)
+
+        if not password_valid:
+            return jsonify({'status': 'error', 'message': 'Invalid password'}), 401
+
+        card = execute_query(
+            "SELECT cvv, user_id FROM virtual_cards WHERE id = %s",
+            (card_id,)
+        )
+        if not card:
+            return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
+        if card[0][1] != current_user['user_id']:
+            return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+        return jsonify({
+            'status': 'success',
+            'cvv': card[0][0]
+        })
+
+    except Exception as e:
+        return jsonify({
+            'status': 'error',
+            'message': 'Failed to reveal CVV'
+        }), 500
+
 @app.route('/api/virtual-cards/create', methods=['POST'])
 @token_required
 def create_virtual_card(current_user):
