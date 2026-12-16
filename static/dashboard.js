@@ -510,10 +510,9 @@ function renderVirtualCards() {
                 <div class="card-type">${card.card_type.toUpperCase()}</div>
                 <div class="card-currency-badge">${card.currency || 'USD'}</div>
             </div>
-            <div class="card-number">${formatCardNumber(card.card_number)}</div>
+            <div class="card-number">${card.card_number_masked}</div>
             <div class="card-details">
                 <div>Exp: ${card.expiry_date}</div>
-                <div>CVV: ${card.cvv}</div>
             </div>
             <div class="card-balance-lines">
                 <div><span>Limit</span>${formatCurrencyAmount(card.limit, card.currency)}</div>
@@ -555,7 +554,7 @@ function showCardDetails(cardId) {
     content.innerHTML = `
         <div class="form-group">
             <label>Card Number</label>
-            <p>${formatCardNumber(card.card_number)}</p>
+            <p>${card.card_number_masked}</p>
         </div>
         <div class="form-group">
             <label>CVV</label>
