@@ -1599,7 +1599,7 @@ def create_virtual_card(current_user):
 def get_virtual_cards(current_user):
     try:
         # Vulnerability: No pagination
-        query = f"""
+        query = """
             SELECT
                 id,
                 card_number,
@@ -1614,7 +1614,7 @@ def get_virtual_cards(current_user):
                 card_type,
                 currency
             FROM virtual_cards 
-            WHERE user_id = {current_user['user_id']}
+            WHERE user_id = %s
         """
         
         cards = execute_query(query)
@@ -1623,26 +1623,24 @@ def get_virtual_cards(current_user):
         return jsonify({
             'status': 'success',
             'cards': [{
-                'id': card[0],
-                'card_number': card[1],
-                'cvv': card[2],
-                'expiry_date': card[3],
-                'limit': float(card[4]),
-                'balance': float(card[5]),
-                'is_frozen': card[6],
-                'is_active': card[7],
-                'created_at': str(card[8]),
-                'last_used_at': str(card[9]) if card[9] else None,
-                'card_type': card[10],
-                'currency': card[11],
-                'currency_symbol': CARD_CURRENCY_RATES[normalize_card_currency(card[11])]['symbol']
+                'card_number_masked': f"**** **** **** {card[1][-4:]}",
+                'expiry_date': card[2],
+                'limit': float(card[3]),
+                'balance': float(card[4]),
+                'is_frozen': card[5],
+                'is_active': card[6],
+                'created_at': str(card[7]),
+                'last_used_at': str(card[8]) if card[8] else None,
+                'card_type': card[9],
+                'currency': card[10],
+                'currency_symbol': CARD_CURRENCY_RATES[normalize_card_currency(card[10])]['symbol']
             } for card in cards]
         })
         
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message':'Failed to retrieve virtual cards'
         }), 500
 
 @app.route('/api/virtual-cards/<int:card_id>/toggle-freeze', methods=['POST'])
