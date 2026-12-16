@@ -521,12 +521,37 @@ function renderVirtualCards() {
             <div class="card-actions">
                 <button onclick="showFundCardModal(${card.id})">Fund</button>
                 <button onclick="toggleCardFreeze(${card.id})">${card.is_frozen ? 'Unfreeze' : 'Freeze'}</button>
-                <button onclick="showCardDetails(${card.id})">Details</button>
+                <button onclick="showCardDetails(${card.id})">Details</button>\n                <button onclick="revealCardCVV(${card.id})">Reveal CVV</button>
                 <button onclick="showTransactionHistory(${card.id})">History</button>
                 <button onclick="showUpdateLimit(${card.id})">Update Limit</button>
             </div>
         </div>
     `).join('');
+}
+
+
+async function revealCardCVV(cardId) {
+    const password = prompt('Enter your password to reveal CVV:');
+    if (!password) return;
+
+    try {
+        const response = await fetch(`/api/virtual-cards/${cardId}/reveal-cvv`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + localStorage.getItem('jwt_token'),
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ password })
+        });
+        const data = await response.json();
+        if (data.status === 'success') {
+            alert(`CVV: ${data.cvv}`);
+        } else {
+            alert(data.message);
+        }
+    } catch (error) {
+        alert('Failed to reveal CVV');
+    }
 }
 
 function formatCardNumber(number) {
