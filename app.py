@@ -1621,6 +1621,7 @@ def get_virtual_cards(current_user):
         return jsonify({
             'status': 'success',
             'cards': [{
+                'id': card[0],
                 'card_number_masked': f"**** **** **** {card[1][-4:]}",
                 'expiry_date': card[2],
                 'limit': float(card[3]),
