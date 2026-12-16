@@ -1594,16 +1594,15 @@ def create_virtual_card(current_user):
 
     except Exception as e:
         return jsonify({'status': 'error', 'message': 'Failed to create virtual card'}), 500
+    
 @app.route('/api/virtual-cards', methods=['GET'])
 @token_required
 def get_virtual_cards(current_user):
     try:
-        # Vulnerability: No pagination
         query = """
             SELECT
                 id,
                 card_number,
-                cvv,
                 expiry_date,
                 card_limit,
                 current_balance,
@@ -1613,13 +1612,12 @@ def get_virtual_cards(current_user):
                 last_used_at,
                 card_type,
                 currency
-            FROM virtual_cards 
+            FROM virtual_cards
             WHERE user_id = %s
         """
-        
-        cards = execute_query(query)
-        
-        # Vulnerability: Sensitive data exposure
+
+        cards = execute_query(query, (current_user['user_id'],))
+
         return jsonify({
             'status': 'success',
             'cards': [{
@@ -1636,13 +1634,13 @@ def get_virtual_cards(current_user):
                 'currency_symbol': CARD_CURRENCY_RATES[normalize_card_currency(card[10])]['symbol']
             } for card in cards]
         })
-        
+
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message':'Failed to retrieve virtual cards'
+            'message': 'Failed to retrieve virtual cards'
         }), 500
-
+    
 @app.route('/api/virtual-cards/<int:card_id>/toggle-freeze', methods=['POST'])
 @token_required
 def toggle_card_freeze(current_user, card_id):
