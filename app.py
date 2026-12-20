@@ -510,6 +510,28 @@ def transfer(current_user):
     if not to_account:
         return jsonify({"status": "error", "message": "Recipient account number is required"}), 400
 
+    # Fix: Require password re-authentication before moving funds
+    confirm_password = data.get('password')
+    if not confirm_password:
+        return jsonify({"status": "error", "message": "Password confirmation is required"}), 400
+
+    auth_check = execute_query(
+        "SELECT password FROM users WHERE id = %s",
+        (current_user['user_id'],)
+    )
+    if not auth_check:
+        return jsonify({"status": "error", "message": "Invalid password"}), 401
+
+    stored_password = auth_check[0][0]
+    if stored_password.startswith('pbkdf2:') or stored_password.startswith('scrypt:'):
+        from werkzeug.security import check_password_hash
+        password_valid = check_password_hash(stored_password, confirm_password)
+    else:
+        password_valid = (stored_password == confirm_password)
+
+    if not password_valid:
+        return jsonify({"status": "error", "message": "Invalid password"}), 401
+
     sender_data = execute_query(
         "SELECT account_number, balance FROM users WHERE id = %s",
         (current_user['user_id'],)
