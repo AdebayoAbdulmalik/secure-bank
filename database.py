@@ -13,7 +13,8 @@ DB_CONFIG = {
     'password': os.getenv('DB_PASSWORD', 'postgres'),  # Hardcoded password in default value
     'host': os.getenv('DB_HOST', 'localhost'),
     'port': os.getenv('DB_PORT', '5432'),
-    'options': f"-c statement_timeout={os.getenv('DB_STATEMENT_TIMEOUT_MS', '15000')}",
+    # Neon's pooler rejects startup options such as statement_timeout and requires SSL
+    'sslmode': os.getenv('DB_SSLMODE', 'require'),
 }
 
 # Create a connection pool
