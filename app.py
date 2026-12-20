@@ -1539,11 +1539,12 @@ def reveal_card_cvv(current_user, card_id):
             return jsonify({'status': 'error', 'message': 'Invalid password'}), 401
 
         stored_password = user[0][0]
-        from werkzeug.security import check_password_hash
         password_valid = False
-        try:
+
+        if stored_password.startswith('pbkdf2:') or stored_password.startswith('scrypt:'):
+            from werkzeug.security import check_password_hash
             password_valid = check_password_hash(stored_password, password)
-        except Exception:
+        else:
             password_valid = (stored_password == password)
 
         if not password_valid:
