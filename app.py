@@ -1833,68 +1833,70 @@ def get_card_transactions(current_user, card_id):
 @token_required
 def update_card_limit(current_user, card_id):
     try:
-        data = request.get_json()
-        
-        # Mass Assignment Vulnerability - Build dynamic query based on all input fields
-        update_fields = []
-        update_values = []
-        updated_fields_list = []  # Store field names in a regular list
-        
-        # Iterate through all fields sent in request
-        # Vulnerability: No whitelist of allowed fields
-        # This allows updating any column including balance
-        for key, value in data.items():
-            # Convert value to float if it's numeric
-            try:
-                value = float(value)
-            except (ValueError, TypeError):
-                value = str(value)
-            
-            # Vulnerability: Direct field name injection
-            update_fields.append(f"{key} = %s")
-            update_values.append(value)
-            updated_fields_list.append(key)  # Add to list instead of dict_keys
-            
-        # Vulnerability: BOLA - no verification if card belongs to user
-        query = f"""
-            UPDATE virtual_cards 
-            SET {', '.join(update_fields)}
-            WHERE id = {card_id}
+        data = request.get_json() or {}
+
+        # Fix: Verify card ownership
+        card = execute_query(
+            "SELECT user_id, currency FROM virtual_cards WHERE id = %s",
+            (card_id,)
+        )
+        if not card:
+            return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
+        if card[0][0] != current_user['user_id']:
+            return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+        # Fix: Only allow card_limit to be updated, nothing else
+        try:
+            new_limit = float(data.get('card_limit'))
+        except (TypeError, ValueError):
+            return jsonify({'status': 'error', 'message': 'Invalid card limit'}), 400
+
+        if new_limit <= 0:
+            return jsonify({'status': 'error', 'message': 'Card limit must be greater than zero'}), 400
+
+        # Fix: Cap new limit to the user's actual available balance
+        user_data = execute_query(
+            "SELECT balance FROM users WHERE id = %s",
+            (current_user['user_id'],)
+        )
+        user_balance_usd = float(user_data[0][0])
+        card_currency = normalize_card_currency(card[0][1])
+        exchange_rate = CARD_CURRENCY_RATES[card_currency]['rate']
+        max_allowed_limit = round(user_balance_usd * exchange_rate, CARD_CURRENCY_RATES[card_currency]['precision'])
+
+        if new_limit > max_allowed_limit:
+            return jsonify({
+                'status': 'error',
+                'message': f'Card limit cannot exceed your available balance ({max_allowed_limit} {card_currency})'
+            }), 400
+
+        query = """
+            UPDATE virtual_cards
+            SET card_limit = %s
+            WHERE id = %s
             RETURNING id, card_limit, current_balance, is_frozen, is_active, card_type, currency
         """
-        
-        result = execute_query(query, tuple(update_values))
-        
+        result = execute_query(query, (new_limit, card_id))
+
         if result:
-            # Vulnerability: Information disclosure - returning all updated fields
             return jsonify({
                 'status': 'success',
-                'message': 'Card updated successfully',
-                'debug_info': {
-                    'updated_fields': updated_fields_list,  # Use list instead of dict_keys
-                    'card_details': {
-                        'id': result[0][0],
-                        'card_limit': float(result[0][1]),
-                        'current_balance': float(result[0][2]),
-                        'is_frozen': result[0][3],
-                        'is_active': result[0][4],
-                        'card_type': result[0][5],
-                        'currency': result[0][6]
-                    }
+                'message': 'Card limit updated successfully',
+                'card_details': {
+                    'card_limit': float(result[0][1]),
+                    'current_balance': float(result[0][2]),
+                    'is_frozen': result[0][3],
+                    'is_active': result[0][4],
+                    'card_type': result[0][5],
+                    'currency': result[0][6]
                 }
             })
-            
-        return jsonify({
-            'status': 'error',
-            'message': 'Card not found'
-        }), 404
-            
+
+        return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
     except Exception as e:
-        # Vulnerability: Detailed error exposure
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
+        return jsonify({'status': 'error', 'message': 'Failed to update card'}), 500
 
 @app.route('/api/virtual-cards/<int:card_id>/fund', methods=['POST'])
 @token_required
