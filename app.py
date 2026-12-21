@@ -1787,19 +1787,28 @@ def toggle_card_freeze(current_user, card_id):
 @token_required
 def get_card_transactions(current_user, card_id):
     try:
-        # Vulnerability: BOLA - no verification if card belongs to user
-        # Vulnerability: SQL Injection possible
-        query = f"""
-            SELECT ct.*, vc.card_number, vc.currency
+        # Fix: Verify card ownership
+        card_owner = execute_query(
+            "SELECT user_id FROM virtual_cards WHERE id = %s",
+            (card_id,)
+        )
+        if not card_owner:
+            return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
+        if card_owner[0][0] != current_user['user_id']:
+            return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+        # Fix: Parameterized query, card number removed from SELECT
+        query = """
+            SELECT ct.id, ct.card_id, ct.amount, ct.merchant_name, ct.transaction_type,
+                   ct.status, ct.timestamp, ct.description, vc.currency
             FROM card_transactions ct
             JOIN virtual_cards vc ON ct.card_id = vc.id
-            WHERE ct.card_id = {card_id}
+            WHERE ct.card_id = %s
             ORDER BY ct.timestamp DESC
         """
-        
-        transactions = execute_query(query)
-        
-        # Vulnerability: Information disclosure
+        transactions = execute_query(query, (card_id,))
+
         return jsonify({
             'status': 'success',
             'transactions': [{
@@ -1810,15 +1819,14 @@ def get_card_transactions(current_user, card_id):
                 'status': t[5],
                 'timestamp': str(t[6]),
                 'description': t[7],
-                'card_number': t[8],
-                'currency': t[9]
+                'currency': t[8]
             } for t in transactions]
         })
-        
+
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to retrieve transactions'
         }), 500
 
 @app.route('/api/virtual-cards/<int:card_id>/update-limit', methods=['POST'])
