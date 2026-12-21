@@ -350,16 +350,32 @@ def register():
             if existing_user and existing_user[0]:
                 return jsonify({
                     'status': 'error',
-                    'message': 'invalid username '
-                      # Information disclosure
+                    'message': 'Username already exists'
                 }), 400
+
+            password = user_data.get('password')
+            import re
+            if not password or len(password) < 8:
+                return jsonify({'status': 'error', 'message': 'Password must be at least 8 characters'}), 400
+            if not re.search(r'[A-Z]', password):
+                return jsonify({'status': 'error', 'message': 'Password must contain an uppercase letter'}), 400
+            if not re.search(r'[a-z]', password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a lowercase letter'}), 400
+            if not re.search(r'\d', password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a number'}), 400
+            if not re.search(r'[!@#$%^&*]', password):
+                return jsonify({'status': 'error', 'message': 'Password must contain a special character'}), 400
+
+            from werkzeug.security import generate_password_hash
+            hashed_password = generate_password_hash(password)
+
             query = """
                 INSERT INTO users (username, password, account_number)
                 VALUES (%s, %s, %s)
                 RETURNING id, username, account_number, balance, is_admin
             """
             
-            result = execute_query(query, (username, user_data.get('password'), account_number), fetch=True)
+            result = execute_query(query, (username, hashed_password, account_number), fetch=True)
             
             if not result or not result[0]:
                 raise Exception("Failed to create user")
