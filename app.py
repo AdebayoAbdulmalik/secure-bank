@@ -1746,32 +1746,41 @@ def get_virtual_cards(current_user):
 @token_required
 def toggle_card_freeze(current_user, card_id):
     try:
-        # Vulnerability: No CSRF protection
-        # Vulnerability: BOLA - no verification if card belongs to user
-        query = f"""
-            UPDATE virtual_cards 
-            SET is_frozen = NOT is_frozen 
-            WHERE id = {card_id}
+        # Fix: Verify card ownership
+        card = execute_query(
+            "SELECT user_id FROM virtual_cards WHERE id = %s",
+            (card_id,)
+        )
+        if not card:
+            return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
+        if card[0][0] != current_user['user_id']:
+            return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+        # Fix: Parameterized query
+        query = """
+            UPDATE virtual_cards
+            SET is_frozen = NOT is_frozen
+            WHERE id = %s
             RETURNING is_frozen
         """
-        
-        result = execute_query(query)
-        
+        result = execute_query(query, (card_id,))
+
         if result:
             return jsonify({
                 'status': 'success',
                 'message': f"Card {'frozen' if result[0][0] else 'unfrozen'} successfully"
             })
-            
+
         return jsonify({
             'status': 'error',
             'message': 'Card not found'
         }), 404
-        
+
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to update card status'
         }), 500
 
 @app.route('/api/virtual-cards/<int:card_id>/transactions', methods=['GET'])
