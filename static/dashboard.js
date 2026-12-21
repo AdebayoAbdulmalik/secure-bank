@@ -670,7 +670,7 @@ function showFundCardModal(cardId) {
     document.getElementById('fund_card_id').value = cardId;
     document.getElementById('fund_amount').value = '';
     document.getElementById('fundCardSummary').textContent =
-        `${(card.currency || 'USD')} ${card.card_type} card ending in ${card.card_number.slice(-4)} | ` +
+        `${(card.currency || 'USD')} ${card.card_type} card ending in ${card.card_number_masked.slice(-4)} | ` +
         `Balance ${formatCurrencyAmount(card.balance, card.currency)} | Limit ${formatCurrencyAmount(card.limit, card.currency)}`;
     updateFundingPreview();
     modal.style.display = 'flex';
@@ -973,7 +973,7 @@ async function loadVirtualCardsForPayment() {
                 <option value="">Select Card</option>
                 ${data.cards.filter(card => !card.is_frozen).map(card => `
                     <option value="${card.id}">
-                        Card ending in ${card.card_number.slice(-4)} 
+                        Card ending in ${card.card_number_masked.slice(-4)} 
                         (${card.currency}: ${formatCurrencyAmount(card.balance, card.currency)})
                     </option>
                 `).join('')}
