@@ -404,8 +404,19 @@ def login():
             
             
             
-            query = "SELECT * FROM users WHERE username=%s AND password=%s "
-            user = execute_query(query,(username, password))
+            query = "SELECT * FROM users WHERE username=%s"
+            user = execute_query(query, (username,))
+
+            if user and len(user) > 0:
+                stored_password = user[0][2]
+                if stored_password.startswith('pbkdf2:') or stored_password.startswith('scrypt:'):
+                    from werkzeug.security import check_password_hash
+                    password_valid = check_password_hash(stored_password, password)
+                else:
+                    password_valid = (stored_password == password)
+
+                if not password_valid:
+                    user = None
            
             
             
