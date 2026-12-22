@@ -1924,21 +1924,22 @@ def fund_virtual_card(current_user, card_id):
                 'message': 'Card or account not found'
             }), 404
 
-        user_account_number, user_balance = user_result[0]
         card = card_result[0]
+
+        # Fix: Verify card ownership
+        if card[1] != current_user['user_id']:
+            return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+        user_account_number, user_balance = user_result[0]
         card_currency = normalize_card_currency(card[6])
-        funding_context = {
-            'amount': data.get('amount', 0),
-            'exchange_rate': CARD_CURRENCY_RATES[card_currency]['rate']
-        }
 
-        # Vulnerability: Mass assignment allows client input to override
-        # internal funding fields such as the exchange rate.
-        for key, value in data.items():
-            funding_context[key] = value
+        # Fix: Only accept amount from client, exchange rate always server-controlled
+        try:
+            usd_amount = float(data.get('amount', 0))
+        except (TypeError, ValueError):
+            return jsonify({'status': 'error', 'message': 'Invalid amount'}), 400
 
-        usd_amount = float(funding_context.get('amount', 0))
-        exchange_rate = float(funding_context.get('exchange_rate'))
+        exchange_rate = CARD_CURRENCY_RATES[card_currency]['rate']
 
         if usd_amount <= 0:
             return jsonify({
@@ -2018,13 +2019,10 @@ def fund_virtual_card(current_user, card_id):
             'status': 'success',
             'message': 'Card funded successfully',
             'funding': {
-                'card_id': card_id,
                 'card_currency': card_currency,
                 'card_type': card[7],
                 'usd_amount': round(usd_amount, 2),
                 'converted_amount': converted_amount,
-                'exchange_rate': exchange_rate,
-                'main_balance_after': round(float(user_balance) - usd_amount, 2),
                 'card_balance_after': new_card_balance
             }
         })
@@ -2032,7 +2030,7 @@ def fund_virtual_card(current_user, card_id):
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to fund card'
         }), 500
 
 @app.route('/api/bill-categories', methods=['GET'])
