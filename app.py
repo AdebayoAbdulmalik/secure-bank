@@ -261,41 +261,10 @@ def graphql_info():
 @app.route('/graphql', methods=['POST'])
 @token_required
 def graphql_endpoint(current_user):
-    payload = request.get_json(silent=True) or {}
-    query = payload.get('query', '')
-    variables = payload.get('variables') or {}
-    operation_name = payload.get('operationName')
-
-    if not query:
-        return jsonify({
-            'errors': [{
-                'message': 'A GraphQL query is required.'
-            }]
-        }), 400
-
-    result = transaction_graphql_schema.execute(
-        query,
-        variable_values=variables,
-        operation_name=operation_name,
-        context_value={'current_user': current_user}
-    )
-
-    response = {}
-    status_code = 200
-
-    if result.errors:
-        response['errors'] = []
-        for error in result.errors:
-            formatted_error = {'message': str(error)}
-            if getattr(error, 'path', None):
-                formatted_error['path'] = error.path
-            response['errors'].append(formatted_error)
-        status_code = 400
-
-    if result.data is not None:
-        response['data'] = result.data
-
-    return jsonify(response), status_code
+    return jsonify({
+        'status': 'info',
+        'message': 'GraphQL endpoint is being reviewed and secured as part of Part 2 of this security audit. Check back soon!'
+    }), 503
 
 @app.route('/')
 def index():
