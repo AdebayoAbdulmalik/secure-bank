@@ -254,13 +254,9 @@ def health_check():
 @app.route('/graphql', methods=['GET'])
 def graphql_info():
     return jsonify({
-        'message': 'Send authenticated POST requests to /graphql to query transaction analytics.',
-        'introspection': 'enabled',
-        'examples': [
-            'graphql/transaction-summary.graphql',
-            'graphql/admin-transaction-overview.graphql'
-        ]
-    })
+        'status': 'info',
+        'message': 'GraphQL endpoint is being reviewed and secured as part of Part 2 of this security audit. Check back soon!'
+    }), 503
 
 @app.route('/graphql', methods=['POST'])
 @token_required
