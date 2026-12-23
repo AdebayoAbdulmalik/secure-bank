@@ -2085,37 +2085,41 @@ def get_billers_by_category(current_user, category_id):
 @token_required
 def create_bill_payment(current_user):
     try:
-        data = request.get_json()
-        
-        # Get required fields
+        data = request.get_json() or {}
+
         biller_id = data.get('biller_id')
-        amount = float(data.get('amount'))
+
+        try:
+            amount = float(data.get('amount'))
+        except (TypeError, ValueError):
+            return jsonify({'status': 'error', 'message': 'Invalid amount'}), 400
+
+        if amount <= 0:
+            return jsonify({'status': 'error', 'message': 'Amount must be greater than zero'}), 400
+
         payment_method = data.get('payment_method')
+        if payment_method not in ('virtual_card', 'balance'):
+            return jsonify({'status': 'error', 'message': 'Invalid payment method'}), 400
+
         card_id = data.get('card_id') if payment_method == 'virtual_card' else None
 
-        payer_query = f"""
-            SELECT id, username, account_number, balance
-            FROM users
-            WHERE id = {current_user['user_id']}
-        """
-        payer = execute_query(payer_query)
+        payer = execute_query(
+            "SELECT id, username, account_number, balance FROM users WHERE id = %s",
+            (current_user['user_id'],)
+        )
 
-        biller_query = f"""
-            SELECT
-                b.account_number,
-                b.name,
-                bc.name
+        biller = execute_query(
+            """
+            SELECT b.account_number, b.name, bc.name, b.minimum_amount, b.maximum_amount
             FROM billers b
             JOIN bill_categories bc ON b.category_id = bc.id
-            WHERE b.id = {biller_id}
-        """
-        biller = execute_query(biller_query)
+            WHERE b.id = %s AND b.is_active = TRUE
+            """,
+            (biller_id,)
+        )
 
         if not payer or not biller:
-            return jsonify({
-                'status': 'error',
-                'message': 'Biller or user account not found'
-            }), 404
+            return jsonify({'status': 'error', 'message': 'Biller or user account not found'}), 404
 
         payer = payer[0]
         biller = biller[0]
@@ -2124,121 +2128,83 @@ def create_bill_payment(current_user):
         biller_account_number = biller[0]
         biller_name = biller[1]
         category_name = biller[2]
-        
-        # Vulnerability: No input validation
-        # Vulnerability: No amount validation
-        # Vulnerability: No payment method validation
-        
+        min_amount = float(biller[3])
+        max_amount = float(biller[4]) if biller[4] else None
+
+        if amount < min_amount:
+            return jsonify({'status': 'error', 'message': f'Amount must be at least {min_amount}'}), 400
+        if max_amount and amount > max_amount:
+            return jsonify({'status': 'error', 'message': f'Amount must not exceed {max_amount}'}), 400
+
         if payment_method == 'virtual_card' and card_id:
-            # Vulnerability: BOLA - no verification if card belongs to user
-            # Vulnerability: SQL injection possible
-            card_query = f"""
-                SELECT current_balance, card_limit, is_frozen 
-                FROM virtual_cards 
-                WHERE id = {card_id}
-            """
-            card = execute_query(card_query)[0]
-            
-            if card[2]:  # is_frozen
-                return jsonify({
-                    'status': 'error',
-                    'message': 'Card is frozen'
-                }), 400
-                
-            if amount > float(card[0]):  # current_balance
-                return jsonify({
-                    'status': 'error',
-                    'message': 'Insufficient card balance'
-                }), 400
-                
+            card = execute_query(
+                "SELECT current_balance, card_limit, is_frozen, user_id FROM virtual_cards WHERE id = %s",
+                (card_id,)
+            )
+            if not card:
+                return jsonify({'status': 'error', 'message': 'Card not found'}), 404
+
+            card = card[0]
+            if card[3] != current_user['user_id']:
+                return jsonify({'status': 'error', 'message': 'Access denied'}), 403
+
+            if card[2]:
+                return jsonify({'status': 'error', 'message': 'Card is frozen'}), 400
+
+            if amount > float(card[0]):
+                return jsonify({'status': 'error', 'message': 'Insufficient card balance'}), 400
+
         elif payment_method == 'balance':
-            # Check user balance
-            # Vulnerability: Race condition possible
             if amount > payer_balance:
-                return jsonify({
-                    'status': 'error',
-                    'message': 'Insufficient balance'
-                }), 400
-        
-        # Generate reference number
-        reference = f"BILL{int(time.time())}"  # Vulnerability: Predictable reference numbers
-        
-        # Create payment record
+                return jsonify({'status': 'error', 'message': 'Insufficient balance'}), 400
+
+        import secrets
+        reference = f"BILL{secrets.token_hex(8).upper()}"
+
         queries = []
-        
-        # Insert payment record
         payment_query = """
-            INSERT INTO bill_payments 
+            INSERT INTO bill_payments
             (user_id, biller_id, amount, payment_method, card_id, reference_number, description)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """
-        payment_values = (
-            current_user['user_id'], 
-            biller_id, 
-            amount, 
-            payment_method,
-            card_id,
-            reference,
-            data.get('description', 'Bill Payment')
-        )
-        queries.append((payment_query, payment_values))
+        queries.append((payment_query, (
+            current_user['user_id'], biller_id, amount, payment_method,
+            card_id, reference, data.get('description', 'Bill Payment')
+        )))
 
-        transaction_query = """
-            INSERT INTO transactions
-            (from_account, to_account, amount, transaction_type, description)
-            VALUES (%s, %s, %s, %s, %s)
-        """
         transaction_description = data.get('description') or f"{category_name} payment to {biller_name}"
         queries.append((
-            transaction_query,
-            (
-                payer_account_number,
-                biller_account_number,
-                amount,
-                category_name,
-                transaction_description
-            )
+            """INSERT INTO transactions (from_account, to_account, amount, transaction_type, description)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (payer_account_number, biller_account_number, amount, category_name, transaction_description)
         ))
-        
-        # Update balance based on payment method
+
         if payment_method == 'virtual_card':
-            card_update = """
-                UPDATE virtual_cards 
-                SET current_balance = current_balance - %s 
-                WHERE id = %s
-            """
-            queries.append((card_update, (amount, card_id)))
+            queries.append((
+                "UPDATE virtual_cards SET current_balance = current_balance - %s WHERE id = %s",
+                (amount, card_id)
+            ))
         else:
-            balance_update = """
-                UPDATE users 
-                SET balance = balance - %s 
-                WHERE id = %s
-            """
-            queries.append((balance_update, (amount, current_user['user_id'])))
-        
-        # Vulnerability: No transaction atomicity
+            queries.append((
+                "UPDATE users SET balance = balance - %s WHERE id = %s",
+                (amount, current_user['user_id'])
+            ))
+
         execute_transaction(queries)
-        
-        # Vulnerability: Information disclosure
+
         return jsonify({
             'status': 'success',
             'message': 'Payment processed successfully',
             'payment_details': {
                 'reference': reference,
                 'amount': amount,
-                'payment_method': payment_method,
-                'card_id': card_id,
-                'timestamp': str(datetime.now()),
-                'processed_by': current_user['username']
+                'payment_method': payment_method
             }
         })
-        
+
     except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
+        return jsonify({'status': 'error', 'message': 'Payment failed'}), 500
 
 @app.route('/api/bill-payments/history', methods=['GET'])
 @token_required
