@@ -2210,46 +2210,41 @@ def create_bill_payment(current_user):
 @token_required
 def get_payment_history(current_user):
     try:
-        # Vulnerability: No pagination
-        # Vulnerability: SQL injection possible
-        query = f"""
-            SELECT 
-                bp.*,
-                b.name as biller_name,
-                bc.name as category_name,
-                vc.card_number
+        query = """
+            SELECT
+                bp.id, bp.biller_id, bp.amount, bp.payment_method, bp.card_id,
+                bp.reference_number, bp.status, bp.created_at, bp.processed_at,
+                bp.description, b.name as biller_name, bc.name as category_name
             FROM bill_payments bp
             JOIN billers b ON bp.biller_id = b.id
             JOIN bill_categories bc ON b.category_id = bc.id
-            LEFT JOIN virtual_cards vc ON bp.card_id = vc.id
-            WHERE bp.user_id = {current_user['user_id']}
+            WHERE bp.user_id = %s
             ORDER BY bp.created_at DESC
+            LIMIT 50
         """
-        
-        payments = execute_query(query)
-        
-        # Vulnerability: Excessive data exposure
+
+        payments = execute_query(query, (current_user['user_id'],))
+
         return jsonify({
             'status': 'success',
             'payments': [{
                 'id': p[0],
-                'amount': float(p[3]),
-                'payment_method': p[4],
-                'card_number': p[13] if p[13] else None,
-                'reference': p[6],
-                'status': p[7],
-                'created_at': str(p[8]),
-                'processed_at': str(p[9]) if p[9] else None,
-                'description': p[10],
-                'biller_name': p[11],
-                'category_name': p[12]
+                'amount': float(p[2]),
+                'payment_method': p[3],
+                'reference': p[5],
+                'status': p[6],
+                'created_at': str(p[7]),
+                'processed_at': str(p[8]) if p[8] else None,
+                'description': p[9],
+                'biller_name': p[10],
+                'category_name': p[11]
             } for p in payments]
         })
-        
+
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to retrieve payment history'
         }), 500
 
 # AI CUSTOMER SUPPORT AGENT ROUTES (INTENTIONALLY VULNERABLE)
