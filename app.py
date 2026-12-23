@@ -2034,12 +2034,12 @@ def fund_virtual_card(current_user, card_id):
         }), 500
 
 @app.route('/api/bill-categories', methods=['GET'])
-def get_bill_categories():
+@token_required
+def get_bill_categories(current_user):
     try:
-        # Vulnerability: No authentication required
         query = "SELECT * FROM bill_categories WHERE is_active = TRUE"
         categories = execute_query(query)
-        
+
         return jsonify({
             'status': 'success',
             'categories': [{
@@ -2051,36 +2051,34 @@ def get_bill_categories():
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)  # Vulnerability: Detailed error exposure
+            'message': 'Failed to retrieve categories'
         }), 500
 
 @app.route('/api/billers/by-category/<int:category_id>', methods=['GET'])
-def get_billers_by_category(category_id):
+@token_required
+def get_billers_by_category(current_user, category_id):
     try:
-        # Vulnerability: SQL injection possible
-        query = f"""
-            SELECT * FROM billers 
-            WHERE category_id = {category_id} 
-            AND is_active = TRUE
+        query = """
+            SELECT id, name, description, minimum_amount, maximum_amount
+            FROM billers
+            WHERE category_id = %s AND is_active = TRUE
         """
-        billers = execute_query(query)
-        
-        # Vulnerability: Information disclosure
+        billers = execute_query(query, (category_id,))
+
         return jsonify({
             'status': 'success',
             'billers': [{
                 'id': b[0],
-                'name': b[2],
-                'account_number': b[3],  # Vulnerability: Exposing account numbers
-                'description': b[4],
-                'minimum_amount': float(b[5]),
-                'maximum_amount': float(b[6]) if b[6] else None
+                'name': b[1],
+                'description': b[2],
+                'minimum_amount': float(b[3]),
+                'maximum_amount': float(b[4]) if b[4] else None
             } for b in billers]
         })
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': str(e)
+            'message': 'Failed to retrieve billers'
         }), 500
 
 @app.route('/api/bill-payments/create', methods=['POST'])
