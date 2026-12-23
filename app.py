@@ -76,7 +76,7 @@ if os.environ.get('APP_ENV') != 'production' :
  
     app.register_blueprint(swaggerui_blueprint, url_prefix=SWAGGER_URL)
 init_auth_routes(app)
-init_merchant_payment_routes(app)
+# init_merchant_payment_routes(app)  # Deferred to Part 2 of this security audit
 
 # Hardcoded secret key (CWE-798)
 app.secret_key = os.environ.get('SECRET_KEY',os.urandom(24))
