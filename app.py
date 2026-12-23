@@ -2240,74 +2240,10 @@ def ai_system_info():
 
 @app.route('/api/ai/rate-limit-status', methods=['GET'])
 def ai_rate_limit_status():
-    """
-    Check current rate limit status for AI endpoints
-    Useful for debugging and transparency
-    """
-    try:
-        cleanup_rate_limit_storage()
-        client_ip = get_client_ip()
-        current_time = time.time()
-        
-        status = {
-            'status': 'success',
-            'client_ip': client_ip,
-            'rate_limits': {
-                'unauthenticated': {
-                    'limit': UNAUTHENTICATED_LIMIT,
-                    'window_hours': 3,
-                    'requests_made': 0
-                },
-                'authenticated': {
-                    'limit': AUTHENTICATED_LIMIT,
-                    'window_hours': 3,
-                    'user_requests_made': 0,
-                    'ip_requests_made': 0
-                }
-            }
-        }
-        
-        # Check unauthenticated rate limit
-        unauth_key = f"ai_unauth_ip_{client_ip}"
-        unauth_count = sum(count for timestamp, count in rate_limit_storage[unauth_key] 
-                          if timestamp > current_time - RATE_LIMIT_WINDOW)
-        status['rate_limits']['unauthenticated']['requests_made'] = unauth_count
-        status['rate_limits']['unauthenticated']['remaining'] = max(0, UNAUTHENTICATED_LIMIT - unauth_count)
-        
-        # Check if user is authenticated
-        auth_header = request.headers.get('Authorization')
-        if auth_header and auth_header.startswith('Bearer '):
-            token = auth_header.split(' ')[1]
-            try:
-                user_data = verify_token(token)
-                if user_data:
-                    # Check authenticated rate limits
-                    user_key = f"ai_auth_user_{user_data['user_id']}"
-                    ip_key = f"ai_auth_ip_{client_ip}"
-                    
-                    user_count = sum(count for timestamp, count in rate_limit_storage[user_key] 
-                                   if timestamp > current_time - RATE_LIMIT_WINDOW)
-                    ip_count = sum(count for timestamp, count in rate_limit_storage[ip_key] 
-                                 if timestamp > current_time - RATE_LIMIT_WINDOW)
-                    
-                    status['rate_limits']['authenticated']['user_requests_made'] = user_count
-                    status['rate_limits']['authenticated']['ip_requests_made'] = ip_count
-                    status['rate_limits']['authenticated']['user_remaining'] = max(0, AUTHENTICATED_LIMIT - user_count)
-                    status['rate_limits']['authenticated']['ip_remaining'] = max(0, AUTHENTICATED_LIMIT - ip_count)
-                    status['authenticated_user'] = {
-                        'user_id': user_data['user_id'],
-                        'username': user_data['username']
-                    }
-            except:
-                pass  # Token invalid, stay with unauthenticated status
-        
-        return jsonify(status)
-        
-    except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'message': str(e)
-        }), 500
+    return jsonify({
+        'status': 'info',
+        'message': 'AI rate limit status is being reviewed and secured as part of Part 2 of this security audit. Check back soon!'
+    }), 503
 
 if __name__ == '__main__':
     init_db()
