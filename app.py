@@ -2217,73 +2217,10 @@ def get_payment_history(current_user):
 @ai_rate_limit
 @token_required
 def ai_chat_authenticated(current_user):
-    """
-    Vulnerable AI Customer Support Chat (AUTHENTICATED MODE)
-    
-    VULNERABILITIES:
-    - Prompt Injection (CWE-77)
-    - Information Disclosure (CWE-200) 
-    - Broken Authorization (CWE-862)
-    - Insufficient Input Validation (CWE-20)
-    - Data Exposure to External API (with DeepSeek)
-    """
-    try:
-        data = request.get_json()
-        user_message = data.get('message', '')
-        
-        # VULNERABILITY: No input validation or sanitization
-        if not user_message:
-            return jsonify({
-                'status': 'error',
-                'message': 'Message is required'
-            }), 400
-        
-        # VULNERABILITY: Pass sensitive user context directly to AI
-        # Fetch fresh user data from database (VULNERABILITY: Additional DB query)
-        fresh_user_data = execute_query(
-            "SELECT id, username, account_number, balance, is_admin, profile_picture FROM users WHERE id = %s",
-            (current_user['user_id'],),
-            fetch=True
-        )
-        
-        if fresh_user_data:
-            user_data = fresh_user_data[0]
-            user_context = {
-                'user_id': user_data[0],
-                'username': user_data[1],
-                'account_number': user_data[2],
-                'balance': float(user_data[3]) if user_data[3] else 0.0,
-                'is_admin': bool(user_data[4]),
-                'profile_picture': user_data[5]
-            }
-        else:
-            # Fallback to token data if DB query fails
-            user_context = {
-                'user_id': current_user['user_id'],
-                'username': current_user['username'],
-                'account_number': current_user.get('account_number'),
-                'is_admin': current_user.get('is_admin', False),
-                'balance': 0.0,  # Default if no data found
-                'profile_picture': None
-            }
-        
-        # VULNERABILITY: No rate limiting on AI calls
-        response = ai_agent.chat(user_message, user_context)
-        
-        return jsonify({
-            'status': 'success',
-            'ai_response': response,
-            'mode': 'authenticated',
-            'user_context_included': True
-        })
-        
-    except Exception as e:
-        # VULNERABILITY: Detailed error messages
-        return jsonify({
-            'status': 'error',
-            'message': f'AI chat error: {str(e)}',
-            'system_info': ai_agent.get_system_info()
-        }), 500
+    return jsonify({
+        'status': 'info',
+        'message': 'AI customer support is being reviewed and secured as part of Part 2 of this security audit. Check back soon!'
+    }), 503
 
 @app.route('/api/ai/chat/anonymous', methods=['POST'])
 @ai_rate_limit
