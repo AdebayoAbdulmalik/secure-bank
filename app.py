@@ -542,38 +542,52 @@ def transfer(current_user):
     if not recipient_data:
         return jsonify({"status": "error", "message": "Recipient account not found"}), 404
 
-    if balance >= amount:
-        try:
-            raw_description = data.get('description', 'Transfer')
-            safe_description = html.escape(raw_description)[:15]
+    if amount > balance:
+        return jsonify({"status": "error", "message": "Insufficient funds"}), 400
 
-            queries = [
-                (
-                    "UPDATE users SET balance = balance - %s WHERE id = %s",
-                    (amount, current_user['user_id'])
-                ),
-                (
-                    "UPDATE users SET balance = balance + %s WHERE account_number = %s",
-                    (amount, to_account)
-                ),
-                (
-                    """INSERT INTO transactions
-                       (from_account, to_account, amount, transaction_type, description)
-                       VALUES (%s, %s, %s, %s, %s)""",
-                    (from_account, to_account, amount, 'transfer', safe_description)
-                )
-            ]
-            execute_transaction(queries)
+    raw_description = data.get('description', 'Transfer')
+    if not isinstance(raw_description, str):
+        raw_description = str(raw_description)
+    safe_description = html.escape(raw_description)[:15]
 
-            return jsonify({
-                'status': 'success',
-                'message': 'Transfer Completed',
-                'new_balance': balance - amount
-            })
-        except Exception as e:
-            return jsonify({'status': 'error', 'message': 'Transfer failed'}), 500
-    else:
-        return jsonify({'status': 'error', 'message': 'Insufficient funds'}), 400
+    # Fix: Atomic conditional deduction prevents race condition overdraft.
+    # The WHERE clause ensures balance is checked and deducted in one
+    # indivisible database operation, closing the TOCTOU gap.
+    deduction_result = execute_query(
+        """
+        UPDATE users
+        SET balance = balance - %s
+        WHERE id = %s AND balance >= %s
+        RETURNING balance
+        """,
+        (amount, current_user['user_id'], amount)
+    )
+
+    if not deduction_result:
+        return jsonify({"status": "error", "message": "Insufficient funds"}), 400
+
+    try:
+        queries = [
+            (
+                "UPDATE users SET balance = balance + %s WHERE account_number = %s",
+                (amount, to_account)
+            ),
+            (
+                """INSERT INTO transactions
+                   (from_account, to_account, amount, transaction_type, description)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (from_account, to_account, amount, 'transfer', safe_description)
+            )
+        ]
+        execute_transaction(queries)
+
+        return jsonify({
+            'status': 'success',
+            'message': 'Transfer Completed',
+            'new_balance': float(deduction_result[0][0])
+        })
+    except Exception:
+        return jsonify({'status': 'error', 'message': 'Transfer failed'}), 500
 
 # Get transaction history endpoint
 @app.route('/transactions/<account_number>')
