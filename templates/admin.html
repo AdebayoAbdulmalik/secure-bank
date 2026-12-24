@@ -629,10 +629,10 @@
                 renderGraphqlSummary(payload.data.transactionSummary);
             } catch (error) {
                 document.getElementById('graphql-breakdown').innerHTML = `
-                    <div class="analytics-empty">Failed to load analytics: ${escapeHtml(error.message)}</div>
+                    <div class="analytics-empty">Transaction analytics (GraphQL) are temporarily disabled while this feature undergoes security review. Coming in Part 2.</div>
                 `;
                 document.getElementById('graphql-recent-transactions').innerHTML = `
-                    <div class="analytics-empty">Try again after creating a few transfers.</div>
+                    <div class="analytics-empty">Check back soon.</div>
                 `;
             }
         }
