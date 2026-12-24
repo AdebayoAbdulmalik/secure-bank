@@ -724,20 +724,37 @@ def upload_profile_picture_url(current_user):
         import ipaddress
 
         parsed = urlparse(image_url)
+
+        # Fix: Reject URLs containing userinfo (user:pass@host) syntax entirely.
+        # This closes the @ symbol bypass where the hostname before @ differs
+        # from what the HTTP client actually connects to.
+        if '@' in (parsed.netloc or ''):
+            return jsonify({'status': 'error', 'message': 'URLs with embedded credentials are not allowed.'}), 400
+
         if parsed.scheme not in ['http', 'https']:
             return jsonify({'status': 'error', 'message': 'Invalid URL scheme. Only http and https are allowed.'}), 400
 
-        try: 
-            host_ip = socket.gethostbyname(parsed.hostname)
-            ip_obj = ipaddress.ip_address(host_ip)
-            if ip_obj.is_private or ip_obj.is_loopback:
-                return jsonify({'status': 'error', 'message': 'Access to private or loopback IPs is forbidden.'}), 403
+        if not parsed.hostname:
+            return jsonify({'status': 'error', 'message': 'Invalid URL hostname.'}), 400
 
-        except Exception :
-            return jsonify({'status': 'error', 'message': 'Failed to resolve hostname.'}), 400
-        
+        def is_safe_ip(hostname):
+            try:
+                host_ip = socket.gethostbyname(hostname)
+                ip_obj = ipaddress.ip_address(host_ip)
+                return not (ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_reserved or ip_obj.is_link_local)
+            except Exception:
+                return False
 
-        resp = requests.get(image_url, timeout=10, allow_redirects=True, verify=True)
+        if not is_safe_ip(parsed.hostname):
+            return jsonify({'status': 'error', 'message': 'Access to private or loopback IPs is forbidden.'}), 403
+
+        # Fix: Disable redirects entirely. A redirect response could point to
+        # an internal IP even after the initial hostname passed validation.
+        resp = requests.get(image_url, timeout=10, allow_redirects=False, verify=True)
+
+        if resp.status_code in (301, 302, 303, 307, 308):
+            return jsonify({'status': 'error', 'message': 'Redirects are not allowed for this request.'}), 400
+
         if resp.status_code >= 400:
             return jsonify({'status': 'error', 'message': f'Failed to fetch URL: HTTP {resp.status_code}'}), 400
 
@@ -745,16 +762,13 @@ def upload_profile_picture_url(current_user):
         if not allowed_file(basename):
             return jsonify({'status': 'error', 'message': 'Invalid file type from URL. Allowed types: png, jpg, jpeg, gif'}), 400
 
-        
         filename = secure_filename(basename)
         filename = f"{random.randint(1, 1000000)}_{filename}"
         file_path = os.path.join(UPLOAD_FOLDER, filename)
 
-        # Save content directly without validation
         with open(file_path, 'wb') as f:
             f.write(resp.content)
 
-        # Store just the filename in DB (same pattern as file upload)
         execute_query(
             "UPDATE users SET profile_picture = %s WHERE id = %s",
             (filename, current_user['user_id']),
@@ -764,12 +778,11 @@ def upload_profile_picture_url(current_user):
         return jsonify({
             'status': 'success',
             'message': 'Profile picture imported from URL'
-            
         })
     except Exception as e:
         return jsonify({
             'status': 'error',
-            'message': 'import failed'
+            'message': 'Import failed'
         }), 500
 
 # Update user bio (Stored XSS vulnerability - no input sanitization)
