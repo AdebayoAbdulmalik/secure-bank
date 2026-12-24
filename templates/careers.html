@@ -220,7 +220,12 @@
             // XSS vulnerability: Reflect user input directly without sanitization
             if (query && query.trim() !== '') {
                 searchInfo.style.display = 'block';
-                searchInfo.innerHTML = 'Searching for: <strong>' + query + '</strong>'; // XSS vulnerability here
+                searchInfo.textContent = '';
+                const label = document.createTextNode('Searching for: ');
+                const strong = document.createElement('strong');
+                strong.textContent = query;
+                searchInfo.appendChild(label);
+                searchInfo.appendChild(strong);
 
                 // Update URL parameter to hint at vulnerability
                 if (updateUrl) {
