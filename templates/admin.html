@@ -818,7 +818,7 @@
                     <span class="user-detail-label">Bio:</span>
                 </div>
                 <div class="user-detail-bio">
-                    ${user.bio ? user.bio : '<em style="color: var(--text-4);">No bio provided</em>'}
+                    ${user.bio ? escapeHtml(user.bio) : '<em style="color: var(--text-4);">No bio provided</em>'}
                 </div>
                 <div class="user-modal-actions">
                     <form class="modal-delete-form" data-user-id="${user.id}">
